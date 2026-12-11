@@ -20,6 +20,7 @@ import { discountLimit, earnedPoints, type RewardSelection } from './rewards-rul
 import { storefrontProductWhere } from './catalog-visibility';
 import { blackFridaySettings } from './campaigns';
 import { productPrice, withCampaign } from './campaign-rules';
+import { enqueueOrderEmail, dispatchOrderEmailsSafely } from './order-email';
 type Tx = Prisma.TransactionClient;
 async function quoteProducts(tx: Tx, items: z.infer<typeof cartSchema>, shippingMethodId: string) {
   const campaign = await blackFridaySettings(tx);
@@ -335,7 +336,7 @@ export const statusTransitions: Record<OrderStatus, OrderStatus[]> = {
   CANCELLED: [],
 };
 export async function updateOrderStatus(id: string, status: OrderStatus, internalNotes: string) {
-  return serializable(async (tx) => {
+  const result = await serializable(async (tx) => {
     const order = await tx.order.findUnique({
       where: { id },
       include: { items: true, shippingMethod: true },
@@ -376,6 +377,10 @@ export async function updateOrderStatus(id: string, status: OrderStatus, interna
         ...(status !== order.status ? { history: { create: { status } } } : {}),
       },
     });
+    if (status !== order.status && (status === 'CONFIRMED' || status === 'SHIPPED'))
+      await enqueueOrderEmail(tx, id, status);
     return settleOrderRewards(tx, updated);
   });
+  await dispatchOrderEmailsSafely(id);
+  return result;
 }

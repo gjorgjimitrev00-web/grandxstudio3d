@@ -9,6 +9,7 @@ import { studioDay, validDay } from './time';
 import { rewardsSettings } from './rewards';
 import { earnedPoints } from './rewards-rules';
 import { isAllowedRaster } from './still-raster';
+import { enqueueOrderEmail, dispatchOrderEmailsSafely } from './order-email';
 
 const field = (max: number) => z.string().trim().min(1).max(max);
 const day = z.string().refine(validDay, 'Invalid event or production date.');
@@ -252,10 +253,10 @@ export async function publishEventQuote(id: string, form: FormData) {
 export async function acceptEventQuote(id: string, token: string, raw: unknown) {
   if (!eventLinkMatches(id, token)) throw new HttpError(404, 'Quote unavailable.');
   const input = acceptSchema.parse(raw);
-  return serializable(async (tx) => {
+  const result = await serializable(async (tx) => {
     const r = await tx.eventOrderRequest.findUnique({
       where: { id },
-      include: { order: { select: { number: true, entryFingerprint: true } } },
+      include: { order: { select: { id: true, number: true, entryFingerprint: true } } },
     });
     if (!r) throw new HttpError(404, 'Quote unavailable.');
     const orderKey = 'event:' + id;
@@ -264,7 +265,7 @@ export async function acceptEventQuote(id: string, token: string, raw: unknown) 
     if (r.order) {
       if (r.order.entryFingerprint !== approvalFingerprint)
         throw new HttpError(409, 'This quote already has a confirmed order.');
-      return { number: r.order.number, token: accessToken };
+      return { id: r.order.id, number: r.order.number, token: accessToken };
     }
     if (
       r.status !== 'QUOTE_SENT' ||
@@ -356,8 +357,11 @@ export async function acceptEventQuote(id: string, token: string, raw: unknown) 
       data: { orderId: order.id, status: 'APPROVED' },
     });
     if (!claimed.count) throw new HttpError(409, 'The quote changed. Reload the page.');
-    return { number, token: accessToken };
+    await enqueueOrderEmail(tx, order.id, 'CONFIRMED');
+    return { id: order.id, number, token: accessToken };
   });
+  await dispatchOrderEmailsSafely(result.id);
+  return { number: result.number, token: result.token };
 }
 
 export function privateImage(data: Uint8Array) {

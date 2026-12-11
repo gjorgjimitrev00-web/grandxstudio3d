@@ -8,6 +8,7 @@ import {
   paymentLabels,
 } from './manual-order-rules';
 import { studioDay } from './time';
+import { enqueueOrderEmail, dispatchOrderEmailsSafely } from './order-email';
 
 export async function createManualOrder(raw: unknown, actorId: string) {
   const input = manualOrderSchema.parse(raw);
@@ -19,7 +20,7 @@ export async function createManualOrder(raw: unknown, actorId: string) {
   }
   const fingerprint = hash(JSON.stringify(input));
   const idempotencyKey = `manual:${input.idempotencyKey}`;
-  return serializable(async (tx) => {
+  const order = await serializable(async (tx) => {
     const actor = await tx.user.findFirst({ where: { id: actorId, role: 'ADMIN' } });
     if (!actor) throw new HttpError(403, 'Administrator access required.');
     const existing = await tx.order.findUnique({ where: { idempotencyKey } });
@@ -124,7 +125,7 @@ export async function createManualOrder(raw: unknown, actorId: string) {
       create: { year, value: 1 },
       update: { value: { increment: 1 } },
     });
-    return tx.order.create({
+    const created = await tx.order.create({
       data: {
         ...customerData,
         street: input.street,
@@ -160,5 +161,9 @@ export async function createManualOrder(raw: unknown, actorId: string) {
         },
       },
     });
+    if (input.status === 'CONFIRMED') await enqueueOrderEmail(tx, created.id, 'CONFIRMED');
+    return created;
   });
+  await dispatchOrderEmailsSafely(order.id);
+  return order;
 }

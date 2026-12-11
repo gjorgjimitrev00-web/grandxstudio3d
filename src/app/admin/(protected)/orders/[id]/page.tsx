@@ -7,6 +7,8 @@ import { StatusForm } from '@/components/admin-forms';
 import { statusTransitions } from '@/lib/checkout';
 import { OrderRewardsControls } from '@/components/rewards-admin-forms';
 import { paymentLabels } from '@/lib/manual-order-rules';
+import { OrderEmailStatus } from '@/components/order-email-status';
+import { getOrderEmailConfiguration, getOrderEmailState } from '@/lib/order-email';
 export default async function OrderDetails({ params }: { params: Promise<{ id: string }> }) {
   await requireAdminPage();
   const o = await db.order.findUnique({
@@ -18,6 +20,7 @@ export default async function OrderDetails({ params }: { params: Promise<{ id: s
     },
   });
   if (!o) notFound();
+  const emailState = await getOrderEmailState(o.id);
   return (
     <>
       <AdminHeading
@@ -151,6 +154,21 @@ export default async function OrderDetails({ params }: { params: Promise<{ id: s
               Cancellation restores tracked stock once. Delivered and cancelled orders are final.
             </p>
           </section>
+          <OrderEmailStatus
+            orderId={o.id}
+            recipient={o.email}
+            history={o.history.map((entry) => entry.status)}
+            configuration={getOrderEmailConfiguration()}
+            rows={emailState.map((entry) => ({
+              kind: entry.kind,
+              status: entry.status,
+              sentAt: entry.sentAt?.toISOString() ?? null,
+              sentAtLabel:
+                entry.sentAt?.toLocaleString('mk-MK', { timeZone: 'Europe/Skopje' }) ?? null,
+              lastError: entry.lastError,
+              attempts: entry.attempts,
+            }))}
+          />
           <section className="panel">
             <h2>Timeline</h2>
             <ol className="timeline">

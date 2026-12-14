@@ -34,6 +34,15 @@ Reference: [Hostinger Email settings](https://www.hostinger.com/support/1575756-
 
 ## Admin workflow
 
+For a diagnostic without changing a real order, use **Admin → Settings →
+Проверка на е-пошта → Испрати тест-порака**. It sends one clearly labelled
+Macedonian test through the same SMTP transport to `contact@grandxstudio3d.com`.
+The destination and content cannot be changed by a request. It requires admin
+sign-in and same-origin access, is rate limited across admins, and never retries
+automatically. Check the mailbox before attempting another test if the result
+is uncertain. A successful result means the SMTP server accepted it, not that
+inbox delivery is independently verified.
+
 Open **Admin → Orders → an order**. Change the status to `CONFIRMED` or `SHIPPED`
 and save. The **Е-пораки до купувачот** panel reports the result and offers a retry
 for a failed message. Saving notes or the same status again does not create a

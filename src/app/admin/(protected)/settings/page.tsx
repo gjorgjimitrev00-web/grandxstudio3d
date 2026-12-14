@@ -4,6 +4,8 @@ import { getSettings } from '@/lib/settings';
 import { serialize } from '@/lib/utils';
 import { AdminHeading } from '@/components/admin-shared';
 import { SettingsForm, ShippingForm } from '@/components/admin-forms';
+import { EmailTest } from '@/components/email-test';
+import { getOrderEmailConfiguration } from '@/lib/smtp';
 export default async function Settings() {
   await requireAdminPage();
   const [s, methods] = await Promise.all([
@@ -27,6 +29,7 @@ export default async function Settings() {
         <h2>Business & pages</h2>
         <SettingsForm settings={s} />
       </section>
+      <EmailTest configured={getOrderEmailConfiguration().configured} />
       <section className="admin-section">
         <h2>Delivery · North Macedonia</h2>
         {methods.map((m) => (
